@@ -11,7 +11,8 @@ AI-powered git commit squash helper with intelligent grouping and commit message
 - feat, fix, refactor 등 conventional commit 타입으로 분류
 
 ### 📝 스마트 커밋 메시지 생성
-- OpenAI GPT를 사용한 고품질 커밋 메시지 자동 생성
+- OpenAI GPT 또는 Google Gemini를 사용한 고품질 커밋 메시지 자동 생성
+- 두 가지 AI 모델 중 선택 가능 (환경 변수로 설정)
 - Conventional Commits 형식 자동 적용
 - 변경사항의 본질을 정확하게 요약
 
@@ -102,17 +103,38 @@ pipx uninstall squeezer
 
 ## 설정
 
-OpenAI API 키를 설정해야 합니다:
+### AI API 키 설정
+
+OpenAI 또는 Google Gemini API 키 중 하나를 설정해야 합니다:
 
 ```bash
 # .env 파일 생성
 cp .env.example .env
 
 # .env 파일을 열어서 API 키 입력
-# OPENAI_API_KEY=your_actual_api_key_here
+```
+
+#### OpenAI 사용 (기본)
+```bash
+# .env 파일
+OPENAI_API_KEY=your_openai_api_key_here
 ```
 
 OpenAI API 키는 [https://platform.openai.com/api-keys](https://platform.openai.com/api-keys)에서 발급받을 수 있습니다.
+
+#### Google Gemini 사용
+```bash
+# .env 파일
+GEMINI_API_KEY=your_gemini_api_key_here
+AI_PROVIDER=gemini  # 명시적으로 Gemini 사용
+```
+
+Gemini API 키는 [https://aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey)에서 발급받을 수 있습니다.
+
+#### 자동 감지
+`AI_PROVIDER`를 설정하지 않으면 사용 가능한 API 키를 자동으로 감지합니다:
+- `OPENAI_API_KEY`가 있으면 OpenAI 사용
+- `GEMINI_API_KEY`만 있으면 Gemini 사용
 
 ## 사용법
 
@@ -223,10 +245,18 @@ squeezer/
 A: 그룹 확인 단계에서 각 그룹의 커밋 메시지를 수정할 수 있습니다. 또는 `--no-group` 옵션으로 전통적인 단일 squash를 사용하세요.
 
 ### Q: API 비용이 얼마나 드나요?
-A: GPT-4o 기준 커밋 10개 분석에 약 $0.01 미만입니다. 매우 저렴합니다.
+A:
+- **OpenAI GPT-4o**: 커밋 10개 분석에 약 $0.01 미만
+- **Google Gemini**: 더 저렴하며, 무료 티어에서도 충분히 사용 가능
 
 ### Q: 인터넷 연결 없이 사용 가능한가요?
-A: 아니요. AI 분석을 위해 OpenAI API 연결이 필요합니다.
+A: 아니요. AI 분석을 위해 OpenAI 또는 Gemini API 연결이 필요합니다.
+
+### Q: OpenAI와 Gemini 중 어떤 것을 사용해야 하나요?
+A:
+- **OpenAI (GPT-4o)**: 더 정확한 분석, 안정적인 품질
+- **Google Gemini**: 더 저렴한 비용, 빠른 응답 속도
+- 두 모델 모두 좋은 결과를 제공하므로 개인 선호도에 따라 선택하세요
 
 ### Q: 이미 push한 커밋도 squash할 수 있나요?
 A: 가능하지만 권장하지 않습니다. 이미 공유된 커밋은 force push가 필요하므로 팀원과의 협업에 문제가 생길 수 있습니다.
@@ -304,8 +334,9 @@ Group 3 [docs]: Documentation (1 commit)
 - [x] 실제 git squash 작업 구현
 - [x] AI 기반 커밋 그룹핑
 - [x] 커밋 메시지 수정 기능
+- [x] 다양한 AI 모델 지원 (OpenAI, Gemini)
 - [ ] 설정 파일 지원 (.squeezrc)
-- [ ] 다양한 AI 모델 지원 (Claude, Gemini 등)
+- [ ] 추가 AI 모델 지원 (Claude 등)
 - [ ] 커밋 메시지 템플릿 커스터마이징
 - [ ] 그룹 재조정 기능 (드래그 앤 드롭)
 - [ ] 테스트 코드 작성

@@ -22,7 +22,8 @@ AI를 활용해 **WIP/TODO/임시 커밋을 자동으로 정리 제안**합니�
    - `-base` 옵션으로 기준 브랜치 지정 (기본값: `develop`)
 
 2. **AI 기반 커밋 그룹 제안**
-   - ChatGPT API를 사용하여 의미 단위로 커밋 그룹 제안
+   - OpenAI ChatGPT 또는 Google Gemini API를 사용하여 의미 단위로 커밋 그룹 제안
+   - 환경 변수로 AI Provider 선택 가능
    - `WIP`, `TODO`, `fixup`, `temp` 커밋은 자동으로 주요 커밋에 포함
 
 3. **대화형 사용자 선택 (InquirerPy 기반)**
@@ -45,10 +46,10 @@ AI를 활용해 **WIP/TODO/임시 커밋을 자동으로 정리 제안**합니�
 | CLI | Python + Typer |
 | 인터랙션 | InquirerPy |
 | 출력 스타일 | Rich |
-| AI | OpenAI ChatGPT API (gpt-4o-mini) |
+| AI | OpenAI ChatGPT API (gpt-4o) 또는 Google Gemini API (gemini-1.5-flash) |
 | 패키지/환경 관리 | **uv** |
 | Git 연동 | subprocess + `git log` / `git rev-parse` |
-| Config | `.env` (`OPENAI_API_KEY`) |
+| Config | `.env` (`OPENAI_API_KEY` 또는 `GEMINI_API_KEY`, `AI_PROVIDER`) |
 | 패키징 | `pyproject.toml` (PEP 621 + uv 호환) |
 
 ---
@@ -64,7 +65,7 @@ git log main..HEAD --oneline
 Rule Engine → 단순 패턴 기반 1차 그룹핑
         │
         ▼
-ChatGPT API → 의미 단위 2차 그룹 제안
+AI API (OpenAI 또는 Gemini) → 의미 단위 2차 그룹 제안
         │
         ▼
 CLI 출력 (Group 1, 2, 3 …)
@@ -76,7 +77,7 @@ InquirerPy → 그룹 선택 (체크박스 UI)
 선택된 그룹만 squash 계획 생성
         │
         ▼
-InquirerPy → “이대로 진행하시겠습니까?” 확인
+InquirerPy → "이대로 진행하시겠습니까?" 확인
         │
         ▼
 확정 시 git rebase -i 실행 (또는 dry-run)
@@ -148,14 +149,14 @@ squeezer/
 │  ├─ __init__.py
 │  ├─ main.py              # Typer CLI entrypoint
 │  ├─ git_utils.py         # git log, branch, range 처리
-│  ├─ ai_engine.py         # ChatGPT API 호출
+│  ├─ ai_engine.py         # AI API 호출 (OpenAI 또는 Gemini)
 │  ├─ rule_engine.py       # 기본 규칙 기반 그룹핑
 │  ├─ interactive.py       # InquirerPy 기반 그룹 선택/확인 로직
 │  └─ output.py            # rich 기반 출력 포맷팅
 ├─ pyproject.toml
 ├─ README.md
 ├─ .env.example
-└─ claude.md
+└─ CLAUDE.md
 
 ## 📘 예시 pyproject.toml
 
@@ -171,6 +172,7 @@ dependencies = [
     "rich",
     "InquirerPy",
     "openai",
+    "google-generativeai",
     "python-dotenv",
 ]
 
@@ -201,17 +203,23 @@ build-backend = "setuptools.build_meta"
 
 PR 자동 코멘트 통합 (GitHub Actions)
 
-사내 OpenAI proxy 지원
+사내 OpenAI/Gemini proxy 지원
 
---explain 옵션: “왜 이 커밋을 묶었는가”를 AI가 요약 설명
+추가 AI 모델 지원 (Claude 등)
+
+--explain 옵션: "왜 이 커밋을 묶었는가"를 AI가 요약 설명
+
+AI Provider 성능 비교 및 벤치마크 기능
 
 # ✅ 목표
 커밋 순서를 변경하지 않음
 
 사용자가 인터랙티브하게 squash 대상을 결정
 
-“merge 전에 커밋 정리”를 자연스럽게 습관화할 수 있는 UX 제공
+"merge 전에 커밋 정리"를 자연스럽게 습관화할 수 있는 UX 제공
 
-ChatGPT 기반 의미적 제안 + InquirerPy 기반 제어 결합
+AI 기반 의미적 제안 (OpenAI/Gemini) + InquirerPy 기반 제어 결합
+
+다양한 AI Provider 지원으로 사용자 선택권 보장
 
 pip 대신 uv를 사용하여 빠르고 일관된 패키징 및 전역 실행(sqz) 지원

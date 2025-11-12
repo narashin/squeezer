@@ -1,15 +1,19 @@
-"""AI engine for generating commit messages using OpenAI API."""
+"""AI engine for generating commit messages using OpenAI or Google Gemini API."""
 
 import os
 import json
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Literal
 from openai import OpenAI
+import google.generativeai as genai
 from dotenv import load_dotenv
 
 from squeezer.git_utils import GitCommit, get_commits_summary
 
 # Load environment variables
 load_dotenv()
+
+# Type alias for AI provider
+AIProvider = Literal["openai", "gemini"]
 
 
 class CommitGroup:
@@ -49,24 +53,75 @@ class AIEngine:
         api_key: Optional[str] = None,
         model: str = "gpt-4o",
         temperature: float = 0.7,
+        provider: Optional[AIProvider] = None,
     ) -> None:
         """
         Initialize the AI engine.
 
         Args:
-            api_key: OpenAI API key. If None, reads from OPENAI_API_KEY env var.
-            model: OpenAI model to use for generation.
+            api_key: API key. If None, reads from environment variable based on provider.
+            model: Model to use for generation (default: gpt-4o for OpenAI, gemini-1.5-flash for Gemini).
             temperature: Temperature for generation (0.0 to 1.0).
+            provider: AI provider to use ("openai" or "gemini"). If None, auto-detects from environment.
         """
-        self.api_key = api_key or os.getenv("OPENAI_API_KEY")
-        if not self.api_key:
-            raise ValueError(
-                "OpenAI API key not found. Please set OPENAI_API_KEY environment variable."
-            )
+        # Auto-detect provider if not specified
+        if provider is None:
+            provider = self._detect_provider()
 
-        self.client = OpenAI(api_key=self.api_key)
-        self.model = model
+        self.provider = provider
         self.temperature = temperature
+
+        # Initialize based on provider
+        if self.provider == "openai":
+            self.api_key = api_key or os.getenv("OPENAI_API_KEY")
+            if not self.api_key:
+                raise ValueError(
+                    "OpenAI API key not found. Please set OPENAI_API_KEY environment variable."
+                )
+            self.client = OpenAI(api_key=self.api_key)
+            self.model = model
+
+        elif self.provider == "gemini":
+            self.api_key = api_key or os.getenv("GEMINI_API_KEY")
+            if not self.api_key:
+                raise ValueError(
+                    "Gemini API key not found. Please set GEMINI_API_KEY environment variable."
+                )
+            genai.configure(api_key=self.api_key)
+            # Use gemini-1.5-flash as default if gpt model name is provided
+            if model.startswith("gpt"):
+                self.model = "gemini-1.5-flash"
+            else:
+                self.model = model
+            self.client = genai.GenerativeModel(self.model)
+        else:
+            raise ValueError(f"Unsupported provider: {provider}")
+
+    def _detect_provider(self) -> AIProvider:
+        """
+        Auto-detect which AI provider to use based on available API keys.
+
+        Priority:
+        1. AI_PROVIDER environment variable
+        2. OPENAI_API_KEY if available
+        3. GEMINI_API_KEY if available
+        4. Default to openai
+
+        Returns:
+            AIProvider: The detected provider.
+        """
+        env_provider = os.getenv("AI_PROVIDER", "").lower()
+        if env_provider in ["openai", "gemini"]:
+            return env_provider  # type: ignore
+
+        # Check for available API keys
+        if os.getenv("OPENAI_API_KEY"):
+            return "openai"
+        elif os.getenv("GEMINI_API_KEY"):
+            return "gemini"
+
+        # Default to openai
+        return "openai"
 
     def generate_commit_message(
         self,
@@ -94,17 +149,30 @@ class AIEngine:
         user_prompt = self._build_user_prompt(commits_summary, len(commits))
 
         try:
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                temperature=self.temperature,
-                max_tokens=500,
-            )
+            if self.provider == "openai":
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    temperature=self.temperature,
+                    max_tokens=500,
+                )
+                message = response.choices[0].message.content
 
-            message = response.choices[0].message.content
+            elif self.provider == "gemini":
+                # Gemini uses a single prompt combining system and user
+                full_prompt = f"{system_prompt}\n\n{user_prompt}"
+                response = self.client.generate_content(
+                    full_prompt,
+                    generation_config=genai.types.GenerationConfig(
+                        temperature=self.temperature,
+                        max_output_tokens=500,
+                    ),
+                )
+                message = response.text
+
             if not message:
                 raise ValueError("Empty response from AI")
 
@@ -220,18 +288,32 @@ Example format:
             # Adjust max_tokens based on number of commits
             max_tokens = min(4000, 2000 + len(commits) * 10)
 
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                temperature=0.3,  # Lower temperature for more consistent grouping
-                max_tokens=max_tokens,
-                response_format={"type": "json_object"},
-            )
+            if self.provider == "openai":
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    temperature=0.3,  # Lower temperature for more consistent grouping
+                    max_tokens=max_tokens,
+                    response_format={"type": "json_object"},
+                )
+                content = response.choices[0].message.content
 
-            content = response.choices[0].message.content
+            elif self.provider == "gemini":
+                # Gemini uses a single prompt combining system and user
+                full_prompt = f"{system_prompt}\n\n{user_prompt}"
+                response = self.client.generate_content(
+                    full_prompt,
+                    generation_config=genai.types.GenerationConfig(
+                        temperature=0.3,
+                        max_output_tokens=max_tokens,
+                        response_mime_type="application/json",
+                    ),
+                )
+                content = response.text
+
             if not content:
                 raise ValueError("Empty response from AI")
 
